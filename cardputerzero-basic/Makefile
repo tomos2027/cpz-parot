@@ -1,5 +1,12 @@
 #
-# Makefile - CardputerZero CPZ BASIC (stage 31: TALK speech
+# Makefile - CardputerZero CPZ BASIC (stage 32 boot fix: the
+# chibi engine's static buffers push the kernel BSS end (_end)
+# to ~5.71 MB, and Circle's sysinit() silently halts (black
+# screen, before constructors or LCD init) when _end exceeds
+# MEM_KERNEL_END, which is derived from KERNEL_MAX_SIZE
+# (default 2 MB); fetch_sources.sh raises it to 6 MB in
+# ../circle/include/circle/sysconfig.h and the Circle libraries
+# must be rebuilt after that - stage 31: TALK speech
 # synthesis - Koyori-TTS Nano (yossy, voice Tsukuyomi-chan)
 # bundled under koyori/, TalkJam-compatible TALK command;
 # stage 30: external LCD wiring matched to prior art

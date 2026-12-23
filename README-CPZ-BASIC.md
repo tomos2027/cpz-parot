@@ -67,6 +67,15 @@ M5Stack **CardputerZero**（SoC は Raspberry Pi CM0）向けに、公式に
 | Circle | https://github.com/rsta2/circle | 51.1.1（commit `20bc3101116de089a9a6deb6d5d909725cbf26be`） |
 | IchigoJam_BASIC | https://github.com/Canon-boy4/ichigojam-firm （公式 IchigoJam/ichigojam-firm のフォーク） | commit `f9a6dd8c82984b9d45147c345b2e77faea76d8d4` |
 
+なお `fetch_sources.sh` は、取得直後の Circle に **`KERNEL_MAX_SIZE` を
+2 MB → 6 MB に上げるパッチを自動で適用します**
+（`circle/include/circle/sysconfig.h`）。stage 32 の chibi エンジンは
+静的バッファ（LISTEN 録音バッファ、16 kHz マイク リングなど）で
+カーネルの BSS 終端（`_end`）が約 5.71 MB になる一方、Circle の
+`sysinit()` は `_end` が `MEM_KERNEL_END`（既定 2 MB）を超えると
+**画面出力の前に無音で halt する**ためです（症状は黒画面のまま。
+このパッチを外してビルドすると起動しません）。
+
 音声モデルの生成には上の2つに加えて
 https://github.com/Corvelis/chibi-asr-tts-esp32 （commit
 `db6760ec1a833b94bf6e16b1458b0598e1ca2a16`）を使用します。
@@ -106,8 +115,8 @@ make
   説明があります）
 - 同梱の `boot/kernel8.img` は上記手順でビルドしたものと
   同一です（対応ソースは本リポジトリと固定コミットの上流。
-  サイズは 1,011,296 バイトで、TALK コマンド用の音声モデルを
-  内蔵しています）
+  stage 32 版のサイズは 959,664 バイトで、音声モデルは内蔵せず
+  カードの `CPZB/` フォルダから読み込みます）
 
 ## ブート用ファームウェアファイルの用意
 

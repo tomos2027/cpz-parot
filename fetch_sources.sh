@@ -27,6 +27,19 @@ fi
 git -C circle fetch origin "$CIRCLE_COMMIT" || true
 git -C circle checkout "$CIRCLE_COMMIT"
 
+# CPZ BASIC (stage 32): the chibi engine port's static buffers push the
+# kernel BSS end (_end) to about 5.71 MB above the kernel start.  Circle's
+# sysinit() silently halts (black screen, before any constructor) when
+# _end exceeds MEM_KERNEL_END, which is derived from KERNEL_MAX_SIZE
+# (default 2 MB).  circle/ is an untracked upstream tree, so the required
+# increase to 6 MB is applied here, before ./makeall builds the libraries.
+# See the comment at KERNEL_MAX_SIZE in circle/include/circle/sysconfig.h.
+SYS_CONFIG_H=circle/include/circle/sysconfig.h
+if grep -q '#define KERNEL_MAX_SIZE.*(2 \* MEGABYTE)' "$SYS_CONFIG_H"; then
+	sed -i 's/^\(#define KERNEL_MAX_SIZE\).*(2 \* MEGABYTE)/\1\t\t(6 * MEGABYTE)/' "$SYS_CONFIG_H"
+	echo "Applied CPZ BASIC KERNEL_MAX_SIZE patch to $SYS_CONFIG_H."
+fi
+
 if [ ! -d ichigojam-firm/.git ]; then
 	git clone https://github.com/Canon-boy4/ichigojam-firm.git ichigojam-firm
 fi
