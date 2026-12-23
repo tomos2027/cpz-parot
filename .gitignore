@@ -1,6 +1,11 @@
 # Upstream trees fetched by fetch_sources.sh (not vendored)
 /circle/
 /ichigojam-firm/
+/chibi-asr-tts-esp32/
+
+# Generated chibi voice models (stage 32; download/build via
+# fetch_chibi_models.sh and copy to the card's CPZB/ folder)
+/chibi-models/
 
 # Build artifacts
 *.o
