@@ -802,6 +802,91 @@ static unsigned Es8389ApplyOps (CI2CMaster &rI2C,
 	return nFailures;
 }
 
+// ----------------------------------------------------------------
+// Stage 32: microphone capture for the chibi LISTEN command.
+//
+// The PCM controller is switched to TXRX so the same I2S stream
+// feeds the DMA RX buffers; CI2SSoundBaseDevice calls PutChunk()
+// per completed RX chunk (DMA callback context - keep it light).
+// The codec's ADC analog path is powered already by
+// Es8389BiasOnOps1 (ADC_EN = 0x8F) and its digital output is
+// muted (0x20 bits 0-1); plat_mic_start() unmutes it, and
+// plat_mic_stop() mutes again.
+//
+// The SoC stream runs 48 kHz stereo; the ASR wants 16 kHz mono.
+// Each chunk word carries two 16-bit slots (left | right); the
+// left slot feeds a 3-sample moving-average decimator into the
+// mic ring (drop-on-full, single producer, so a plain head/tail
+// ring is safe with the consumer in task context).
+//
+// NOTE (bring-up, needs one live check on the hardware): the RX
+// slot bit packing is assumed to mirror the TX path (16-bit
+// signed, little-endian, left slot low). If a LISTEN recording
+// comes out as noise, try the high half here (pBuffer[i] >> 16)
+// - the playback side is verified, the capture side is new.
+#define MIC_RING_SAMPLES	(16000 * 75)	// 75 s @ 16 kHz
+static short s_MicRing[MIC_RING_SAMPLES];
+static volatile unsigned s_MicHead;	// 16 kHz write index (PutChunk)
+static volatile unsigned s_MicTail;	// 16 kHz read index (LISTEN)
+static unsigned s_MicPhase;		// 48 -> 16 kHz decimator phase
+static unsigned s_MicAcc;
+static volatile int s_MicActive;
+
+// Circle builds with -fno-rtti, so the sound library's vtable
+// references a typeinfo symbol that is never emitted. Nothing in
+// this kernel dynamic_casts through the device hierarchy, so a
+// null (si_class_type_info shaped) definition satisfies the
+// reference. Defined at asm level because the compiler keeps an
+// implicit pseudo declaration of the symbol for the subclass's
+// vtable, and a C-level definition conflicts with it.
+asm(".pushsection .rodata\n"
+    ".balign 8\n"
+    ".globl _ZTI19CI2SSoundBaseDevice\n"
+    "_ZTI19CI2SSoundBaseDevice:\n"
+    ".xword 0\n"
+    ".xword 0\n"
+    ".xword 0\n"
+    ".popsection\n");
+
+class CPZSoundDevice : public CI2SSoundBaseDevice
+{
+public:
+	CPZSoundDevice (CInterruptSystem *pInterrupt, unsigned nSampleRate,
+			unsigned nChunkSize)
+	: CI2SSoundBaseDevice (pInterrupt, nSampleRate, nChunkSize, FALSE,
+			       0, 0, DeviceModeTXRX, 2)
+	{
+	}
+
+protected:
+	// consume received sound samples (DMA callback context)
+	void PutChunk (const u32 *pBuffer, unsigned nChunkSize) override
+	{
+		if (!s_MicActive)
+		{
+			return;
+		}
+
+		for (unsigned i = 0; i < nChunkSize; i++)
+		{
+			int s = (short) (pBuffer[i] & 0xFFFF);
+			s_MicAcc += s;
+			if (++s_MicPhase == 3)
+			{
+				short v = (short) (s_MicAcc / 3);
+				s_MicAcc = 0;
+				s_MicPhase = 0;
+				unsigned next = s_MicHead + 1;
+				if (next != s_MicTail)
+				{
+					s_MicRing[s_MicHead & (MIC_RING_SAMPLES-1)] = v;
+					s_MicHead = next;
+				}
+			}
+		}
+	}
+};
+
 void CKernel::SoundInit (void)
 {
 	// Amp off first, at the inactive level for the configured
@@ -850,13 +935,12 @@ void CKernel::SoundInit (void)
 	// bit/frame clocks already run while the codec's state
 	// machine advances (as in a live ASoC stream). No I2C
 	// controller is handed to the device (pI2CMaster = 0):
-	// the codec setup here is our own.
-	m_pSound = new CI2SSoundBaseDevice (&m_Interrupt,
-					    SOUND_SAMPLE_RATE,
-					    SOUND_CHUNK_WORDS, FALSE,
-					    0, 0,
-					    CI2SSoundBaseDevice::DeviceModeTXOnly,
-					    2);
+	// the codec setup here is our own. Stage 32: TXRX so the
+	// DMA RX side feeds the chibi LISTEN capture ring (the
+	// capture is muted at the codec until plat_mic_start()).
+	m_pSound = new CPZSoundDevice (&m_Interrupt,
+				       SOUND_SAMPLE_RATE,
+				       SOUND_CHUNK_WORDS);
 	if (!m_pSound->AllocateQueue (SOUND_QUEUE_MSECS))
 	{
 		m_Logger.Write (FromKernel, LogWarning,
@@ -953,6 +1037,43 @@ void CKernel::SoundInit (void)
 	m_Logger.Write (FromKernel, LogNotice,
 			"Speaker amp enabled (GPIO24, active %s)",
 			AMP_ENABLE_ACTIVE_HIGH ? "high" : "low");
+}
+
+// Stage 32: mic capture control. MicStart resets the ring and
+// unmutes the codec's ADC digital output; MicStop mutes again so
+// the LISTEN recording never leaks into a later PLAY/TALK. The
+// analog ADC path is already powered (Es8389BiasOnOps1). Returns
+// FALSE when the sound device is not running.
+boolean CKernel::MicStart (void)
+{
+	if (!m_bSoundReady || m_pSound == 0)
+	{
+		return FALSE;
+	}
+
+	// Reset the capture ring (single consumer in task context,
+	// producer dormant while s_MicActive == 0).
+	s_MicTail = s_MicHead;
+	s_MicPhase = 0;
+	s_MicAcc = 0;
+	s_MicActive = 1;
+
+	// ADC unmute (0x20 bits 0-1; the ADC data path was muted at
+	// the end of Es8389InitOps).
+	Es8389UpdateReg (m_I2C, 0x20, 0x03, 0x00);
+
+	m_Logger.Write (FromKernel, LogNotice, "mic capture started");
+	return TRUE;
+}
+
+void CKernel::MicStop (void)
+{
+	if (s_MicActive)
+	{
+		s_MicActive = 0;
+		Es8389UpdateReg (m_I2C, 0x20, 0x03, 0x03);	// ADC mute
+		m_Logger.Write (FromKernel, LogNotice, "mic capture stopped");
+	}
 }
 
 void CKernel::SoundService (void)
@@ -1340,6 +1461,47 @@ boolean CKernel::SdWriteSlot (int nSlot, const void *pBuffer, unsigned nSize)
 	}
 
 	return bOK;
+}
+
+// Stage 32 (chibi engine): read a raw binary file from the boot
+// card's SAVE/LOAD folder (path given as "SD:/CPZB/<name>" - the
+// chibi bridge passes that form). Same semantics as SdReadSlot:
+// returns the byte count read, or -1 on a missing file or card
+// error. Used for the multi-megabyte model files that must not go
+// through the slot API (which maps slot numbers to fixed names).
+int CKernel::SdReadFile (const char *pPath, void *pBuffer, unsigned nMaxSize)
+{
+	if (pPath == 0 || !SdEnsureMounted ())
+	{
+		return -1;
+	}
+
+	FIL File;
+	FRESULT Result = f_open (&File, pPath, FA_READ | FA_OPEN_EXISTING);
+	if (Result != FR_OK)
+	{
+		if (Result != FR_NO_FILE && Result != FR_NO_PATH)
+		{
+			m_Logger.Write (FromKernel, LogWarning,
+					"microSD open failed (%s, %d)",
+					pPath, (int) Result);
+		}
+		return -1;
+	}
+
+	UINT nRead = 0;
+	Result = f_read (&File, pBuffer, nMaxSize, &nRead);
+	f_close (&File);
+
+	if (Result != FR_OK)
+	{
+		m_Logger.Write (FromKernel, LogWarning,
+				"microSD read failed (%s, %d)",
+				pPath, (int) Result);
+		return -1;
+	}
+
+	return (int) nRead;
 }
 
 int CKernel::SdReadKbdConfig (void)
@@ -2774,6 +2936,55 @@ unsigned long plat_time_us (void)
 	return CTimer::GetClockTicks ();
 }
 
+// ----------------------------------------------------------------
+// Stage 32: microphone capture (chibi LISTEN). The 16 kHz ring is
+// filled from the DMA RX callback (PutChunk in CPZSoundDevice);
+// these entry points drain it in task context.
+// ----------------------------------------------------------------
+
+int plat_mic_start (void)
+{
+	return s_pBridgeKernel != 0 && s_pBridgeKernel->MicStart () ? 1 : 0;
+}
+
+void plat_mic_stop (void)
+{
+	if (s_pBridgeKernel != 0)
+	{
+		s_pBridgeKernel->MicStop ();
+	}
+}
+
+// Read up to maxsamples 16 kHz mono samples into data.
+// Returns the sample count (may be 0 while no speech arrived).
+int plat_mic_read (short *pData, int nMaxSamples)
+{
+	if (pData == 0 || nMaxSamples <= 0)
+	{
+		return 0;
+	}
+
+	int nCount = 0;
+	while (nCount < nMaxSamples && s_MicTail != s_MicHead)
+	{
+		pData[nCount++] = s_MicRing[s_MicTail & (MIC_RING_SAMPLES-1)];
+		s_MicTail++;
+	}
+	return nCount;
+}
+
+// Samples currently buffered (16 kHz).
+int plat_mic_level (void)
+{
+	return (int) (s_MicHead - s_MicTail);
+}
+
+// 1 while a capture is running (plat_mic_start without stop).
+int plat_mic_active (void)
+{
+	return s_MicActive;
+}
+
 void plat_request_reboot (void)
 {
 	if (s_pBridgeKernel != 0)
@@ -2955,6 +3166,18 @@ int plat_sd_save (int slot, const void *data, unsigned size)
 	}
 
 	return s_pBridgeKernel->SdWriteSlot (slot, data, size) ? 0 : 1;
+}
+
+// Stage 32 (chibi engine): read a raw model file from the boot
+// card. nRead bytes, or -1 on a missing file / card error.
+int plat_sd_read_file (const char *pPath, void *pData, unsigned nMaxSize)
+{
+	if (s_pBridgeKernel == 0)
+	{
+		return -1;
+	}
+
+	return s_pBridgeKernel->SdReadFile (pPath, pData, nMaxSize);
 }
 
 int plat_kbd_config_load (void)

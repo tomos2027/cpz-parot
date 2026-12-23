@@ -131,6 +131,8 @@ S_INLINE int IJB_usr(int ad, int n);
 S_INLINE int IJB_switch(int mode); // stage 22: 0=internal LCD, 1=HDMI, 2=external LCD; 0 = unavailable/out of range (stage 26)
 S_INLINE int IJB_lcd(int mode); // 1.2b32; stage 22: LCD alias, 0=internal, 1/2=external; 0 = unavailable/out of range (stage 26)
 extern "C" void IJB_talk(const char* text, int example); // stage 31: text, or example 0=terms/-1=repeat/1-7 (talk.cpp)
+extern "C" void IJB_listen(const char* text, int example); // stage 32: text=NULL, example 0=terms/1-60=record seconds (listen.cpp)
+extern "C" void IJB_listen_result(const char* kana); // stage 32: register a recognition result as the last utterance (talk.cpp)
 #ifndef NO_KBD_COMMAND
 S_INLINE void IJB_kbd(uint mode); // 1.5b1
 #ifdef VERSION15
@@ -448,6 +450,7 @@ S_INLINE void command_ok();
 S_INLINE void command_switch(); // stage 22: SWITCH 0/1/2 display select
 S_INLINE void command_lcd(); // stage 22: LCD alias (old 0/1 numbering)
 S_INLINE void command_talk(); // stage 31: TALK speech (Koyori-TTS Nano)
+S_INLINE void command_listen(); // stage 32: LISTEN recognition (chibi-asr)
 //#ifndef NO_KBD_COMMAND
 #ifdef VERSION15
 S_INLINE void command_kbd();
@@ -656,6 +659,7 @@ int basic_execute(char* commandline) {
 			case TOKEN_LCD:		command_switch();						break; // SWITCH keyword (stage 22 numbering)
 			case TOKEN_LCD_ALIAS:	command_lcd();						break; // LCD alias (stage 22)
 			case TOKEN_TALK:	command_talk();							break; // TALK speech (stage 31)
+			case TOKEN_LISTEN:	command_listen();						break; // LISTEN recognition (stage 32)
 			case TOKEN_HELP:	command_help();							break;
 			case TOKEN_LIST:	command_list();							break;
 //#ifndef NO_KBD_COMMAND
@@ -3062,6 +3066,32 @@ S_INLINE void command_talk() {
 		IJB_talk((char*)(ram + n - OFFSET_RAMROM), 0);
 	} else {
 		IJB_talk(NULL, n);
+	}
+}
+
+// Stage 32: LISTEN speech recognition (chibi-asr via listen.cpp).
+// LISTEN [sec] records from the built-in microphone (default 5 s,
+// 1-60), recognizes, shows the text on screen and pushes the
+// half-width kana into the key buffer, so a program can read it
+// back at an INPUT or another command typed afterwards. The result
+// is also registered as the last utterance, so a following bare
+// TALK repeats it: "LISTEN 5:TALK" parrots what was said. LISTEN 0
+// shows the engine terms. Blocks until done; ESC aborts.
+S_INLINE void command_listen() {
+	int code = token_getCode(); // ELSE対策 1.2b61
+	token_back();
+	int16 n = 5;
+	if (code != TOKEN_NULL && code != TOKEN_ELSE) {
+		n = token_expression();
+		IJB_ERR_CHK();
+	}
+	token_end();
+	if (n >= OFFSET_RAMROM) {
+		// A string argument is not meaningful yet; treat like a
+		// bare LISTEN to keep the command surface simple.
+		IJB_listen(NULL, 5);
+	} else {
+		IJB_listen(NULL, n);
 	}
 }
 

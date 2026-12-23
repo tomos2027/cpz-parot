@@ -71,6 +71,13 @@ void talk_ring_clear(void) { snd_talk_clear(); }
 int talk_stop_execute(void) { return stopExecute(); }
 void talk_screen_puts(const char* s) { screen_puts((char*)s); }
 void talk_silence_tone(void) { _g.psgtone = 0; }
+
+// Stage 32: bridge for the LISTEN recognition TU (listen.cpp).
+// Recognition results are pushed into the key buffer as
+// half-width kana so a program can consume them at the next
+// INPUT / command; the screen output and ESC poll reuse the
+// talk_* services above.
+void listen_key_puts(const char* s) { key_push((char*)s); }
 }
 #include "ext_ws.h"
 #include "mainc_funcs.h"

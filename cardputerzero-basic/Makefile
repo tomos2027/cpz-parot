@@ -149,9 +149,17 @@ CIRCLEHOME = ../circle
 STDLIB_SUPPORT = 3
 EXTRALIBS += "$(shell aarch64-none-elf-gcc -print-file-name=libm.a)"
 
-OBJS	= main.o kernel.o ijb.o talk.o \
-	  koyori/src/koyori.o koyori/src/KoyoriVoice.o \
-	  koyori/src/frontend/reading.o koyori/talk_text.o
+# Stage 32: the Koyori-TTS Nano engine objects are gone (TALK now
+# uses the chibi engine); only koyori/talk_text.o (the TalkJam
+# romaji/kana converter talk.cpp shares) remains from that folder.
+OBJS	= main.o kernel.o ijb.o talk.o listen.o chibi_bridge.o \
+	  koyori/talk_text.o \
+	  chibi/src/asr/recognizer.o chibi/src/asr/encoder.o \
+	  chibi/src/asr/fbank.o chibi/src/asr/ctc.o \
+	  chibi/src/asr/matmul_q4.o chibi/src/asr/matmul_q8.o \
+	  chibi/src/asr/nn_ops.o chibi/src/asr/subsample.o \
+	  chibi/src/asr/kernels_ref.o chibi/src/asr/runtime.o \
+	  chibi/src/core/synth.o chibi/src/core/s3/tts.o
 
 LIBS	= $(CIRCLEHOME)/addon/SDCard/libsdcard.a \
 	  $(CIRCLEHOME)/addon/fatfs/libfatfs.a \
@@ -164,9 +172,29 @@ LIBS	= $(CIRCLEHOME)/addon/SDCard/libsdcard.a \
 # -fpermissive / -Wno-write-strings: the BASIC core is C code
 # compiled as C++ in this single-TU layout (same approach as other
 # C++ hosted ports); these flags downgrade the C-isms it relies on.
+# Stage 32 (chibi engine): the chibi tree builds with CHIBI_CIRCLE
+# (Circle bare-metal glue: heap allocs, no threads, timer/yield
+# via chibi_bridge.cpp) and CHIBI_MAPPED (models live in one
+# contiguous RAM block - no flash-mmap layout here, the pointer
+# just happens to point at malloc'd memory instead of the flash
+# window). CHIBI_YOMI folds the yomi inference into tts.cpp.
 CFLAGS	+= -I. -I../ichigojam-firm/IchigoJam_BASIC \
 	   -I$(CIRCLEHOME)/addon \
+	   -Ichibi/include -Ichibi/work -Ichibi/src/asr -Ichibi/src/core \
+	   -Ichibi/src/core/s3 \
+	   -DCHIBI_CIRCLE -DCHIBI_MAPPED -DCHIBI_YOMI \
 	   -fpermissive -Wno-write-strings -Wno-narrowing
+
+# Chibi engine objects: the reference kernels are plain C++ (the
+# P4 PIE assembly is not used here), so mirror the S3 build's
+# float flags for throughput; only the engine gets them.
+CHIBI_OBJS = chibi/src/asr/recognizer.o chibi/src/asr/encoder.o \
+	     chibi/src/asr/fbank.o chibi/src/asr/ctc.o \
+	     chibi/src/asr/matmul_q4.o chibi/src/asr/matmul_q8.o \
+	     chibi/src/asr/nn_ops.o chibi/src/asr/subsample.o \
+	     chibi/src/asr/kernels_ref.o chibi/src/asr/runtime.o \
+	     chibi/src/core/synth.o chibi/src/core/s3/tts.o
+$(CHIBI_OBJS): CPPFLAGS += -O3 -ffast-math -fno-math-errno
 
 include $(CIRCLEHOME)/Rules.mk
 

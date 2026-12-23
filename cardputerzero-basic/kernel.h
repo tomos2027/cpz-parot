@@ -147,6 +147,12 @@ public:
 	int SdReadSlot (int nSlot, void *pBuffer, unsigned nMaxSize);
 	boolean SdWriteSlot (int nSlot, const void *pBuffer, unsigned nSize);
 
+	// chibi engine models (stage 32): read/write a raw file
+	// given as "SD:/CPZB/<name>" (relative to the boot card's
+	// FatFs volume). Same error conventions as the slot API:
+	// SdReadFile returns the byte count or -1.
+	int SdReadFile (const char *pPath, void *pBuffer, unsigned nMaxSize);
+
 	// Keyboard layout config (stage 9): the KBD command's
 	// USB-side layout choice persists in the small text file
 	// CPZB/KBD.TXT next to the SAVE/LOAD slots (the FILES
@@ -177,6 +183,14 @@ public:
 	// synth (ijb_sound_fill()).
 	void SoundInit (void);
 	void SoundService (void);
+
+	// Stage 32: microphone capture (chibi LISTEN). MicStart
+	// resets the capture ring and unmutes the codec's ADC;
+	// MicStop mutes it again. The 48 kHz stereo DMA RX stream
+	// is decimated 3:1 into a 16 kHz mono ring that
+	// plat_mic_read() drains in task context.
+	boolean MicStart (void);
+	void MicStop (void);
 
 	// Copy w*h RGB565 pixels (host byte order, row-major) to
 	// the selected LCD panel, at logical landscape position

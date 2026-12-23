@@ -2,25 +2,26 @@
 
 // ----------------------------------------------------------------
 // CardputerZero port note (stage 22): this file is a copy of
-// IchigoJam_BASIC/tokens_v1.5.h from ichigojam-firm with ONE
-// additions at the very end: the keyword LCD (TOKEN_LCD_ALIAS,
-// code 136) as an alias for the display-switch command, and
-// (stage 31) the keyword TALK (TOKEN_TALK, code 137) for
-// speech synthesis; N_TOKEN raised 132 -> 134 to cover them. Every existing token
-// keeps its code, so stored programs (kept as source text) and
-// all existing keywords are unaffected. Note that the core's
-// display-switch keyword has always been SWITCH (TOKEN_LCD,
-// code 116, the \007SWITCH entry below); "LCD" was only ever
-// this port's documentation shorthand for it, never a keyword
-// (typing LCD used to tokenize as LC + D). The alias is
+// IchigoJam_BASIC/tokens_v1.5.h from ichigojam-firm with additions
+// at the very end: the keyword LCD (TOKEN_LCD_ALIAS, code 136) as
+// an alias for the display-switch command, (stage 31) the keyword
+// TALK (TOKEN_TALK, code 137) for speech synthesis, and (stage 32)
+// the keyword LISTEN (TOKEN_LISTEN, code 138) for speech
+// recognition; N_TOKEN raised 132 -> 135 to cover them. Every
+// existing token keeps its code, so stored programs (kept as
+// source text) and all existing keywords are unaffected. Note that
+// the core's display-switch keyword has always been SWITCH
+// (TOKEN_LCD, code 116, the \007SWITCH entry below); "LCD" was
+// only ever this port's documentation shorthand for it, never a
+// keyword (typing LCD used to tokenize as LC + D). The alias is
 // reachable because the tokenizer in this port's basic.h now
-// prefers the longest keyword match (LCD over LC); see the
-// stage 22 note at the top of basic.h. The shared core tree
-// stays unmodified; this copy shadows it via the quoted
-// include in basic.h.
+// prefers the longest keyword match (LCD over LC); see the stage
+// 22 note at the top of basic.h. The shared core tree stays
+// unmodified; this copy shadows it via the quoted include in
+// basic.h.
 // ----------------------------------------------------------------
 
-#define N_TOKEN 134
+#define N_TOKEN 135
 #define TOKEN_NULL 0
 #define TOKEN_VAR 1
 #define TOKEN_NUMBER 2
@@ -159,4 +160,5 @@
 #define TOKEN_SEMICOLON 135
 #define TOKEN_LCD_ALIAS 136 // CardputerZero stage 22: LCD keyword (alias, see note at top)
 #define TOKEN_TALK 137 // CardputerZero stage 31: TALK keyword (speech, TalkJam-compatible)
-static const uint8 TOKENS[] = "\003&&\003||\002~\002&\002^\003>>\003<<\002*\002/\002%\004MOD\002+\002-\002|\003==\002=\003!=\003<>\003><\003<=\002<\003>=\002>\004AND\003OR\002!\004NOT\002[\002]\002(\002)\002\"\002@\005USR(\005ABS(\005RND(\005ASC(\007INKEY(\006TICK(\005SCR(\006PEEK(\007POINT(\004IN(\005ANA(\006I2CR(\006I2CW(\005BTN(\005POS(\007SOUND(\007VPEEK(\005LEN(\007FILE()\007LINE()\005LEFT\006RIGHT\003UP\005DOWN\006SPACE\007FREE()\005VER(\011IOT.IN()\005SIN(\005COS(\004LET\003IF\004FOR\005NEXT\005GOTO\004GSB\004RTN\006GOSUB\007RETURN\002?\003LC\006PRINT\007LOCATE\005POKE\007SCROLL\005COPY\005WAIT\004OUT\004PWM\004LED\005BEEP\005PLAY\006TEMPO\005UART\005SRND\004CLT\004CLS\004CLV\004CLK\004CLP\004CLO\006CLEAR\006VIDEO\006SLEEP\006INPUT\004REM\005DRAW\004NEW\005LIST\004RUN\004END\005STOP\005CONT\005LOAD\005LRUN\005SAVE\006FILES\006RENUM\004BPS\007SWITCH\003OK\005HELP\006RESET\005ELSE\003TO\005STEP\005THEN\002'\002,\004KBD\004DAC\010IOT.OUT\007WS.LED\006CHR$(\006STR$(\006DEC$(\006HEX$(\006BIN$(\002;\004LCD\005TALK";
+#define TOKEN_LISTEN 138 // CardputerZero stage 32: LISTEN keyword (chibi-asr recognition)
+static const uint8 TOKENS[] = "\003&&\003||\002~\002&\002^\003>>\003<<\002*\002/\002%\004MOD\002+\002-\002|\003==\002=\003!=\003<>\003><\003<=\002<\003>=\002>\004AND\003OR\002!\004NOT\002[\002]\002(\002)\002\"\002@\005USR(\005ABS(\005RND(\005ASC(\007INKEY(\006TICK(\005SCR(\006PEEK(\007POINT(\004IN(\005ANA(\006I2CR(\006I2CW(\005BTN(\005POS(\007SOUND(\007VPEEK(\005LEN(\007FILE()\007LINE()\005LEFT\006RIGHT\003UP\005DOWN\006SPACE\007FREE()\005VER(\011IOT.IN()\005SIN(\005COS(\004LET\003IF\004FOR\005NEXT\005GOTO\004GSB\004RTN\006GOSUB\007RETURN\002?\003LC\006PRINT\007LOCATE\005POKE\007SCROLL\005COPY\005WAIT\004OUT\004PWM\004LED\005BEEP\005PLAY\006TEMPO\005UART\005SRND\004CLT\004CLS\004CLV\004CLK\004CLP\004CLO\006CLEAR\006VIDEO\006SLEEP\006INPUT\004REM\005DRAW\004NEW\005LIST\004RUN\004END\005STOP\005CONT\005LOAD\005LRUN\005SAVE\006FILES\006RENUM\004BPS\007SWITCH\003OK\005HELP\006RESET\005ELSE\003TO\005STEP\005THEN\002'\002,\004KBD\004DAC\010IOT.OUT\007WS.LED\006CHR$(\006STR$(\006DEC$(\006HEX$(\006BIN$(\002;\004LCD\005TALK\007LISTEN";

@@ -193,6 +193,12 @@ int plat_sd_prepare(void);
 // has no file or the card is unavailable.
 int plat_sd_load(int slot, void *data, unsigned maxsize);
 
+// Stage 32 (chibi engine): read a raw binary model file from the
+// boot card. pPath is a FatFs path on the mounted volume (e.g.
+// "SD:/CPZB/CHIBI_TRIO.BIN"). Returns the byte count read, or -1
+// when the file is missing or the card is unavailable.
+int plat_sd_read_file(const char *pPath, void *data, unsigned maxsize);
+
 // Write size bytes from data to the file for slot n (created or
 // truncated, flushed to the card before returning).
 // 0 = success, 1 = error.
@@ -224,6 +230,26 @@ int plat_battery_percent(void);
 
 // Monotonic time in microseconds.
 unsigned long plat_time_us(void);
+
+// ---- microphone capture (stage 32, chibi LISTEN) ----
+
+// Start capturing from the built-in microphone (unmutes the
+// codec's ADC, resets the 16 kHz capture ring). Returns 1 when the
+// sound device is running and capture has started.
+int plat_mic_start(void);
+
+// Stop capturing (mutes the ADC again). Safe to call twice.
+void plat_mic_stop(void);
+
+// Drain up to maxsamples 16 kHz mono samples into data.
+// Returns the sample count (0 while nothing new arrived).
+int plat_mic_read(short *data, int maxsamples);
+
+// Samples currently buffered in the capture ring (16 kHz).
+int plat_mic_level(void);
+
+// 1 while a capture is running.
+int plat_mic_active(void);
 
 // Ask the kernel to reboot: the next plat_service() call returns 1
 // (used by the BASIC RESET command and Ctrl+Alt+Del handling).
