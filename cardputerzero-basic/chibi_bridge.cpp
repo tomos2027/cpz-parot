@@ -49,7 +49,7 @@ void talk_screen_puts(const char* s);
 
 // tts.o (decoder.inc static buffer, filled from the SD card in
 // chibi_start(); size after(f0Out) == 375104 for this model set).
-extern const int8_t chibi_decoder[];
+extern int8_t chibi_decoder[];
 }
 
 #include "chibi_asr/chibi_asr.h"

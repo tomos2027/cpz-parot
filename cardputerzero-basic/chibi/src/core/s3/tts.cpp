@@ -5,6 +5,7 @@
 #include "stream_weights.h"
 #include "fast_s3.h"
 #include "compute.h"
+#include <cstddef>
 #include <atomic>
 #include <cstdio>
 #ifdef ESP_PLATFORM
@@ -24,7 +25,7 @@ extern "C" const uint8_t chibi_weights_end[];
 // timer via chibi_time_i64(), plain heap allocations, single-core
 // sequential both(). chibi_decoder stays a RAM buffer filled by
 // bridge.cpp from the SD card.
-extern "C" const int8_t chibi_decoder[];
+extern "C" int8_t chibi_decoder[];
 extern "C" bool chibi_decoder_loaded(void);
 extern "C" int64_t chibi_time_i64(void);
 #include <cstdlib>
